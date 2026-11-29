@@ -2,9 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import type { Priority, Task } from "@/types";
-import { ASSIGNEES } from "@/data";
 import { todayISO } from "@/lib/format";
 import Button from "./Button";
+import { useUsers } from "./UserProvider";
 
 interface AddTaskFormProps {
   boardId: string;
@@ -25,6 +25,7 @@ const field = "min-h-10 w-full rounded-lg border border-line px-3 py-2 text-base
 
 export default function AddTaskForm({ boardId, onAdd, onCancel, initialTask }: AddTaskFormProps) {
   const editing = initialTask !== undefined;
+  const { users } = useUsers();
   const [title, setTitle] = useState(initialTask?.title ?? "");
   const [description, setDescription] = useState(initialTask?.description ?? "");
   const [assignee, setAssignee] = useState(initialTask?.assignee ?? "");
@@ -74,9 +75,12 @@ export default function AddTaskForm({ boardId, onAdd, onCancel, initialTask }: A
           <label htmlFor="assignee" className="mb-1 block text-sm font-medium">Assignee</label>
           <select id="assignee" className={field} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-invalid={!!errors.assignee}>
             <option value="">Select a person</option>
-            {ASSIGNEES.map((a) => (
-              <option key={a} value={a}>{a}</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.name}>{u.name}</option>
             ))}
+            {assignee && !users.some((u) => u.name === assignee) && (
+              <option value={assignee}>{assignee}</option>
+            )}
           </select>
           {err(errors.assignee)}
         </div>

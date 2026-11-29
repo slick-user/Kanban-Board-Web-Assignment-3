@@ -1,4 +1,4 @@
-import type { Board, Status, Task } from "@/types";
+import type { Board, Status, Task, User } from "@/types";
 
 export const STATUSES: { key: Status; label: string }[] = [
   { key: "todo", label: "To do" },
@@ -14,7 +14,17 @@ export const STATUS_LABEL: Record<Status, string> = {
   done: "Done",
 };
 
-export const ASSIGNEES = ["Ayesha Khan", "Bilal Ahmed", "Hira Malik", "Usman Tariq", "Sana Raza"];
+// Hardcoded seed users (also the original assignee list); new users are added on top at runtime via UserProvider.
+export const users: User[] = [
+  { id: "u1", name: "Ayesha Khan", role: "Developer", createdAt: "2026-09-01" },
+  { id: "u2", name: "Bilal Ahmed", role: "Frontend", createdAt: "2026-09-01" },
+  { id: "u3", name: "Hira Malik", role: "Designer", createdAt: "2026-09-01" },
+  { id: "u4", name: "Usman Tariq", role: "QA", createdAt: "2026-09-01" },
+  { id: "u5", name: "Sana Raza", role: "Product", createdAt: "2026-09-01" },
+];
+
+// Assignee names (kept for compatibility); the live list comes from UserProvider.
+export const ASSIGNEES = users.map((u) => u.name);
 
 export const boards: Board[] = [
   { id: "b1", name: "Website Redesign", description: "Refresh the university club site: new layout, faster pages and a clearer sign-up flow.", category: "Design", cover: "/covers/b1.svg", createdAt: "2026-09-02" },
@@ -53,3 +63,6 @@ export const categories = Array.from(new Set(boards.map((b) => b.category))).sor
 export const getBoard = (id: string) => boards.find((b) => b.id === id);
 export const getTask = (id: string) => tasks.find((t) => t.id === id);
 export const getTasksForBoard = (boardId: string) => tasks.filter((t) => t.boardId === boardId);
+export const getUser = (id: string) => users.find((u) => u.id === id);
+export const getUserByName = (name: string) => users.find((u) => u.name.toLowerCase() === name.trim().toLowerCase());
+export const getTasksForUser = (name: string) => tasks.filter((t) => t.assignee.toLowerCase() === name.trim().toLowerCase());

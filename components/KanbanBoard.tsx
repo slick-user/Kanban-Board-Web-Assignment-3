@@ -11,6 +11,7 @@ import ContextMenu, { type MenuEntry } from "./ContextMenu";
 import Modal from "./Modal";
 import TaskFilterBar, { type PriorityFilter } from "./TaskFilterBar";
 import Toast from "./Toast";
+import { useUsers } from "./UserProvider";
 
 interface KanbanBoardProps {
   board: Board;
@@ -51,7 +52,11 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
     );
   }, [items, query, priorityFilter, assigneeFilter]);
 
-  const assignees = useMemo(() => [...new Set(items.map((t) => t.assignee))].sort(), [items]);
+  const { users } = useUsers();
+  const assignees = useMemo(
+    () => [...new Set([...users.map((u) => u.name), ...items.map((t) => t.assignee)])].sort(),
+    [users, items]
+  );
 
   const clearFilters = () => {
     setQuery("");

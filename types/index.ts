@@ -24,6 +24,18 @@ export interface Board {
 
 export type BoardWithCount = Board & { taskCount: number };
 
+export interface User {
+  id: string;
+  name: string;
+  role?: string; // e.g. "Developer", "Designer", "Product", "QA"; optional
+  createdAt: string; // YYYY-MM-DD
+}
+
+export interface CreateUserInput {
+  name: string;
+  role?: string;
+}
+
 export interface DropTarget {
   status: Status;
   beforeId: string | null; // insert before this task, or null for the end of the column

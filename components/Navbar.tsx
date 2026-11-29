@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { useUsers } from "./UserProvider";
+import Avatar from "./Avatar";
 
 interface NavLink {
   href: string;
@@ -14,12 +16,14 @@ const links: NavLink[] = [
   { href: "/", label: "Home" },
   { href: "/boards", label: "Boards" },
   { href: "/boards/new", label: "New board" },
+  { href: "/team", label: "Team" },
   { href: "/about", label: "About" },
 ];
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const { currentUser, logout } = useUsers();
 
   const linkClass = (href: string) => {
     const active = href === "/" ? pathname === "/" : pathname === href || (href === "/boards" && pathname.startsWith("/boards") && pathname !== "/boards/new");
@@ -40,6 +44,23 @@ export default function Navbar() {
             </Link>
           ))}
         </nav>
+        <div className="hidden items-center gap-1 md:flex">
+          {currentUser ? (
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted" title={currentUser.role}>
+                <Avatar name={currentUser.name} />
+                <span className="max-w-[9rem] truncate">{currentUser.name}</span>
+              </span>
+              <button type="button" onClick={logout} className="min-h-10 rounded-md border border-line px-3 text-sm font-medium hover:border-brand hover:text-brand">
+                Log out
+              </button>
+            </div>
+          ) : (
+            <Link href="/login" className="min-h-10 inline-flex items-center rounded-md border border-line px-3 text-sm font-medium hover:border-brand hover:text-brand">
+              Log in
+            </Link>
+          )}
+        </div>
         <button
           type="button"
           className="min-h-10 rounded-md border border-line px-4 text-sm font-medium md:hidden"
@@ -57,6 +78,21 @@ export default function Navbar() {
               {l.label}
             </Link>
           ))}
+          {currentUser ? (
+            <div className="mt-1 flex items-center justify-between gap-2 border-t border-line pt-2">
+              <span className="flex items-center gap-2 px-3 py-2 text-sm text-muted">
+                <Avatar name={currentUser.name} />
+                {currentUser.name}
+              </span>
+              <button type="button" onClick={() => { logout(); setOpen(false); }} className="min-h-10 rounded-md border border-line px-3 text-sm font-medium">
+                Log out
+              </button>
+            </div>
+          ) : (
+            <Link href="/login" className="mt-1 inline-flex min-h-10 items-center rounded-md border border-line px-3 text-sm font-medium" onClick={() => setOpen(false)}>
+              Log in
+            </Link>
+          )}
         </nav>
       )}
     </header>
