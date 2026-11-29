@@ -65,11 +65,11 @@ export default function BoardTaskCard({ task, dragging, due = null, onDragStart,
         </span>
         <span className="min-w-0 flex-1">
           <span className="block break-words text-sm font-medium tracking-tight">{task.title}</span>
-          <span className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+          <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
             <Avatar name={task.assignee} />
             Due {formatDate(task.dueDate)}
-            {due === "overdue" && <span className="rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-800">Overdue</span>}
-            {due === "soon" && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Due soon</span>}
+            {due === "overdue" && <span className="whitespace-nowrap rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-800">Overdue</span>}
+            {due === "soon" && <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Due soon</span>}
           </span>
         </span>
         <svg viewBox="0 0 20 20" aria-hidden className={`mt-1 h-3.5 w-3.5 shrink-0 fill-current text-muted transition-transform duration-200 ${open ? "rotate-90" : ""}`}>

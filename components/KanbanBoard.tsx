@@ -13,6 +13,7 @@ import TaskFilterBar, { type PriorityFilter, type TaskSort } from "./TaskFilterB
 import { getDueState, type DueState } from "@/lib/due";
 import { todayISO } from "@/lib/format";
 import Toast from "./Toast";
+import WorkloadPanel, { type WorkloadRow } from "./WorkloadPanel";
 import { useUsers } from "./UserProvider";
 
 interface KanbanBoardProps {
@@ -56,6 +57,20 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
     return map;
   }, [items, today]);
   const overdueCount = Object.values(dueById).filter((d) => d === "overdue").length;
+
+  // One row per assignee, worked out from the live task list so it updates as cards move
+  const workload = useMemo(() => {
+    const byName = new Map<string, WorkloadRow>();
+    for (const t of items) {
+      const row = byName.get(t.assignee) ?? { name: t.assignee, open: 0, done: 0, overdue: 0 };
+      if (t.status === "done") row.done++;
+      else row.open++;
+      if (dueById[t.id] === "overdue") row.overdue++;
+      byName.set(t.assignee, row);
+    }
+    // Busiest people first
+    return [...byName.values()].sort((a, b) => b.open - a.open || a.name.localeCompare(b.name));
+  }, [items, dueById]);
 
   // Only the cards shown change; the progress bar still counts every task on the board
   const visibleTasks = useMemo(() => {
@@ -244,6 +259,8 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
           <div className="h-full bg-brand transition-all" style={{ width: `${percent}%` }} />
         </div>
       </div>
+
+      <WorkloadPanel rows={workload} selected={assigneeFilter} onSelect={setAssigneeFilter} />
 
       <TaskFilterBar
         query={query}
