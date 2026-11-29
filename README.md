@@ -87,7 +87,7 @@ Shared equally (all members): mock data (`data/` incl. `users`), TypeScript type
 ## Links
 
 - Repository: https://github.com/slick-user/Kanban-Board-Web-Assignment-3
-- Video: <paste Google Drive or YouTube link, if not uploaded to the portal>
+- Video: https://youtu.be/LI2jF7JeCrw
 - Vercel (bonus): https://kanban-board-web-assignment-3.vercel.app/
 
 ## AI tools used
