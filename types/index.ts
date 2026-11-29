@@ -40,3 +40,12 @@ export interface DropTarget {
   status: Status;
   beforeId: string | null; // insert before this task, or null for the end of the column
 }
+
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  author: string;
+  text: string;
+  /** ISO date (YYYY-MM-DD) */
+  createdAt: string;
+}

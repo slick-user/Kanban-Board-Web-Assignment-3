@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import Avatar from "@/components/Avatar";
 import Badge from "@/components/Badge";
 import TaskCard from "@/components/TaskCard";
+import TaskComments from "@/components/TaskComments";
+import { getCommentsForTask } from "@/data/comments";
 import { STATUS_LABEL, getBoard, getTask, getTasksForBoard } from "@/data";
 import { formatDate } from "@/lib/format";
 
@@ -56,6 +58,8 @@ export default async function TaskDetailPage({ params }: PageProps) {
           ))}
         </div>
       </div>
+
+      <TaskComments taskId={task.id} initialComments={getCommentsForTask(task.id)} />
 
       {others.length > 0 && (
         <section>
