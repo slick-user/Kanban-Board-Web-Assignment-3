@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import type { Board, DropTarget, Priority, Status, Task } from "@/types";
 import { STATUSES, STATUS_LABEL } from "@/data";
 import AddTaskForm from "./AddTaskForm";
@@ -9,7 +9,9 @@ import Button from "./Button";
 import Column from "./Column";
 import ContextMenu, { type MenuEntry } from "./ContextMenu";
 import Modal from "./Modal";
-import TaskFilterBar, { type PriorityFilter } from "./TaskFilterBar";
+import TaskFilterBar, { type PriorityFilter, type TaskSort } from "./TaskFilterBar";
+import { getDueState, type DueState } from "@/lib/due";
+import { todayISO } from "@/lib/format";
 import Toast from "./Toast";
 import { useUsers } from "./UserProvider";
 
@@ -40,17 +42,34 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
   const [query, setQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
   const [assigneeFilter, setAssigneeFilter] = useState("all");
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [sort, setSort] = useState<TaskSort>("board");
+
+  // "Today" is read in the browser after the first render, so the server HTML and the
+  // first client render match (no hydration mismatch); badges appear right after.
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => setToday(todayISO()), []);
+
+  const dueById = useMemo(() => {
+    const map: Record<string, DueState> = {};
+    if (today) for (const t of items) map[t.id] = getDueState(t, today);
+    return map;
+  }, [items, today]);
+  const overdueCount = Object.values(dueById).filter((d) => d === "overdue").length;
 
   // Only the cards shown change; the progress bar still counts every task on the board
   const visibleTasks = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return items.filter(
+    const filtered = items.filter(
       (t) =>
         (priorityFilter === "all" || t.priority === priorityFilter) &&
         (assigneeFilter === "all" || t.assignee === assigneeFilter) &&
+        (!overdueOnly || dueById[t.id] === "overdue") &&
         (q === "" || t.title.toLowerCase().includes(q) || t.tags.some((tag) => tag.toLowerCase().includes(q)))
     );
-  }, [items, query, priorityFilter, assigneeFilter]);
+    // ISO dates (YYYY-MM-DD) sort correctly as plain strings
+    return sort === "due" ? [...filtered].sort((a, b) => a.dueDate.localeCompare(b.dueDate)) : filtered;
+  }, [items, query, priorityFilter, assigneeFilter, overdueOnly, dueById, sort]);
 
   const { users } = useUsers();
   const assignees = useMemo(
@@ -62,6 +81,8 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
     setQuery("");
     setPriorityFilter("all");
     setAssigneeFilter("all");
+    setOverdueOnly(false);
+    setSort("board");
   };
 
   // Move a task to a column, optionally before another task (order = array order)
@@ -232,6 +253,11 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
         assignee={assigneeFilter}
         onAssigneeChange={setAssigneeFilter}
         assignees={assignees}
+        overdueOnly={overdueOnly}
+        onOverdueOnlyChange={setOverdueOnly}
+        overdueCount={overdueCount}
+        sort={sort}
+        onSortChange={setSort}
         shown={visibleTasks.length}
         total={items.length}
         onClear={clearFilters}
@@ -249,6 +275,7 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
             onDropTargetChange={setDropTarget}
             onDrop={handleDrop}
             cardHandlers={cardHandlers}
+            dueById={dueById}
           />
         ))}
       </div>

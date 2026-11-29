@@ -3,6 +3,7 @@
 import { useRef, type DragEvent } from "react";
 import type { DropTarget, Status, Task } from "@/types";
 import BoardTaskCard, { type TaskCardHandlers } from "./BoardTaskCard";
+import type { DueState } from "@/lib/due";
 
 interface ColumnProps {
   status: Status;
@@ -13,6 +14,8 @@ interface ColumnProps {
   onDropTargetChange: (target: DropTarget | null) => void;
   onDrop: () => void;
   cardHandlers: TaskCardHandlers;
+  /** Due state per task id, worked out once by the board */
+  dueById: Record<string, DueState>;
 }
 
 const accent: Record<Status, string> = {
@@ -24,7 +27,7 @@ const accent: Record<Status, string> = {
 
 const Indicator = () => <div aria-hidden className="-my-1 h-0.5 rounded-full bg-brand" />;
 
-export default function Column({ status, title, tasks, draggingId, dropTarget, onDropTargetChange, onDrop, cardHandlers }: ColumnProps) {
+export default function Column({ status, title, tasks, draggingId, dropTarget, onDropTargetChange, onDrop, cardHandlers, dueById }: ColumnProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const isOver = dropTarget?.status === status;
 
@@ -71,7 +74,7 @@ export default function Column({ status, title, tasks, draggingId, dropTarget, o
         {tasks.map((task) => (
           <div key={task.id} className="contents">
             {isOver && dropTarget.beforeId === task.id && task.id !== draggingId && <Indicator />}
-            <BoardTaskCard task={task} dragging={draggingId === task.id} {...cardHandlers} />
+            <BoardTaskCard task={task} dragging={draggingId === task.id} due={dueById[task.id]} {...cardHandlers} />
           </div>
         ))}
         {isOver && dropTarget.beforeId === null && <Indicator />}

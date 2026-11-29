@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type DragEvent, type MouseEvent } from "react";
 import type { Priority, Status, Task } from "@/types";
 import { STATUSES } from "@/data";
+import type { DueState } from "@/lib/due";
 import { formatDate } from "@/lib/format";
 import Avatar from "./Avatar";
 import Badge from "./Badge";
@@ -21,6 +22,8 @@ export interface TaskCardHandlers {
 interface BoardTaskCardProps extends TaskCardHandlers {
   task: Task;
   dragging: boolean;
+  /** "overdue" / "soon" adds a warning badge next to the due date */
+  due?: DueState;
 }
 
 const dot: Record<Priority, string> = {
@@ -30,7 +33,7 @@ const dot: Record<Priority, string> = {
 };
 const PRIORITIES: Priority[] = ["low", "medium", "high"];
 
-export default function BoardTaskCard({ task, dragging, onDragStart, onDragEnd, onPriorityChange, onStatusChange, onContextMenu, onEdit, onDelete }: BoardTaskCardProps) {
+export default function BoardTaskCard({ task, dragging, due = null, onDragStart, onDragEnd, onPriorityChange, onStatusChange, onContextMenu, onEdit, onDelete }: BoardTaskCardProps) {
   const [open, setOpen] = useState(false);
   const panelId = `panel-${task.id}`;
   const href = task.id.startsWith("new-") ? undefined : `/boards/${task.boardId}/tasks/${task.id}`;
@@ -65,6 +68,8 @@ export default function BoardTaskCard({ task, dragging, onDragStart, onDragEnd, 
           <span className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
             <Avatar name={task.assignee} />
             Due {formatDate(task.dueDate)}
+            {due === "overdue" && <span className="rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-800">Overdue</span>}
+            {due === "soon" && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Due soon</span>}
           </span>
         </span>
         <svg viewBox="0 0 20 20" aria-hidden className={`mt-1 h-3.5 w-3.5 shrink-0 fill-current text-muted transition-transform duration-200 ${open ? "rotate-90" : ""}`}>

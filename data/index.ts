@@ -37,9 +37,9 @@ export const boards: Board[] = [
 
 export const tasks: Task[] = [
   { id: "t1", boardId: "b1", title: "Audit current navigation", description: "List every page on the old site and mark which ones get visitors. Flag dead links.", status: "done", priority: "medium", assignee: "Ayesha Khan", dueDate: "2026-12-01", tags: ["research"] },
-  { id: "t2", boardId: "b1", title: "Design new home page", description: "Create the home page layout in Figma for desktop and mobile widths.", status: "in-progress", priority: "high", assignee: "Hira Malik", dueDate: "2026-12-05", tags: ["design", "figma"] },
-  { id: "t3", boardId: "b1", title: "Build sign-up form", description: "Controlled form with inline validation and a clear success message.", status: "todo", priority: "high", assignee: "Bilal Ahmed", dueDate: "2026-12-10", tags: ["frontend"] },
-  { id: "t4", boardId: "b1", title: "Compress hero images", description: "Convert hero images to WebP and keep each under 150 KB.", status: "review", priority: "low", assignee: "Sana Raza", dueDate: "2026-12-03", tags: ["performance"] },
+  { id: "t2", boardId: "b1", title: "Design new home page", description: "Create the home page layout in Figma for desktop and mobile widths.", status: "in-progress", priority: "high", assignee: "Hira Malik", dueDate: "2026-11-27", tags: ["design", "figma"] },
+  { id: "t3", boardId: "b1", title: "Build sign-up form", description: "Controlled form with inline validation and a clear success message.", status: "todo", priority: "high", assignee: "Bilal Ahmed", dueDate: "2026-11-26", tags: ["frontend"] },
+  { id: "t4", boardId: "b1", title: "Compress hero images", description: "Convert hero images to WebP and keep each under 150 KB.", status: "review", priority: "low", assignee: "Sana Raza", dueDate: "2026-12-01", tags: ["performance"] },
   { id: "t5", boardId: "b2", title: "Finalise onboarding screens", description: "Three screens maximum. Test them with five students.", status: "in-progress", priority: "high", assignee: "Hira Malik", dueDate: "2026-12-07", tags: ["design", "ux"] },
   { id: "t6", boardId: "b2", title: "Set up crash reporting", description: "Add crash reporting to the beta build and send a test crash.", status: "todo", priority: "medium", assignee: "Usman Tariq", dueDate: "2026-12-12", tags: ["engineering"] },
   { id: "t7", boardId: "b2", title: "Write store description", description: "Short and long descriptions plus five screenshots with captions.", status: "todo", priority: "low", assignee: "Ayesha Khan", dueDate: "2026-12-15", tags: ["content"] },

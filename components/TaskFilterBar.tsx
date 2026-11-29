@@ -3,6 +3,7 @@
 import type { Priority } from "@/types";
 
 export type PriorityFilter = Priority | "all";
+export type TaskSort = "board" | "due";
 
 interface TaskFilterBarProps {
   query: string;
@@ -12,6 +13,11 @@ interface TaskFilterBarProps {
   assignee: string;
   onAssigneeChange: (value: string) => void;
   assignees: string[];
+  overdueOnly: boolean;
+  onOverdueOnlyChange: (value: boolean) => void;
+  overdueCount: number;
+  sort: TaskSort;
+  onSortChange: (value: TaskSort) => void;
   shown: number;
   total: number;
   onClear: () => void;
@@ -27,11 +33,16 @@ export default function TaskFilterBar({
   assignee,
   onAssigneeChange,
   assignees,
+  overdueOnly,
+  onOverdueOnlyChange,
+  overdueCount,
+  sort,
+  onSortChange,
   shown,
   total,
   onClear,
 }: TaskFilterBarProps) {
-  const active = query.trim() !== "" || priority !== "all" || assignee !== "all";
+  const active = query.trim() !== "" || priority !== "all" || assignee !== "all" || overdueOnly || sort !== "board";
 
   return (
     <div className="mb-6 space-y-2">
@@ -70,6 +81,21 @@ export default function TaskFilterBar({
             ))}
           </select>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => onOverdueOnlyChange(!overdueOnly)}
+          aria-pressed={overdueOnly}
+          className={`min-h-10 rounded-full border px-4 text-sm font-medium ${overdueOnly ? "border-rose-400 bg-rose-50 text-rose-800" : "border-line bg-white text-muted hover:text-ink"}`}
+        >
+          Overdue only ({overdueCount})
+        </button>
+        <label htmlFor="task-sort" className="sr-only">Sort tasks</label>
+        <select id="task-sort" value={sort} onChange={(e) => onSortChange(e.target.value as TaskSort)} className={`${field} sm:w-auto`}>
+          <option value="board">Board order</option>
+          <option value="due">Due date, soonest first</option>
+        </select>
       </div>
       <div className="flex items-center justify-between text-sm text-muted" aria-live="polite">
         <span>Showing {shown} of {total} tasks</span>
