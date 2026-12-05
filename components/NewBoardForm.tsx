@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useActionState, useState, type FormEvent } from "react";
+import { createBoardAction, type BoardFormState } from "@/app/actions/boards";
 import Button from "./Button";
 
 interface Errors {
@@ -17,69 +18,64 @@ interface NewBoardFormProps {
 }
 
 const field = "min-h-10 w-full rounded-lg border border-line bg-white px-3 py-2 text-base sm:text-sm";
+const initialState: BoardFormState = {};
 
 export default function NewBoardForm({ categories, minNameLength = 3 }: NewBoardFormProps) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("");
-  const [errors, setErrors] = useState<Errors>({});
-  const [created, setCreated] = useState<string | null>(null);
+  // The Server Action's return value (server-side errors) lands in `state`;
+  // `pending` is true while the action runs.
+  const [state, formAction, pending] = useActionState(createBoardAction, initialState);
 
-  const handleSubmit = (ev: FormEvent) => {
-    ev.preventDefault();
+  const [name, setName] = useState(state.values?.name ?? "");
+  const [description, setDescription] = useState(state.values?.description ?? "");
+  const [category, setCategory] = useState(state.values?.category ?? "");
+  const [errors, setErrors] = useState<Errors>({});
+
+  // Instant checks in the browser. The server checks the same rules again.
+  const handleSubmit = (ev: FormEvent<HTMLFormElement>) => {
     const e: Errors = {};
     if (name.trim().length < minNameLength) e.name = `Enter a board name with at least ${minNameLength} characters.`;
     if (description.trim().length < 10) e.description = "Describe the board in at least 10 characters.";
     if (!category) e.category = "Choose a category.";
     setErrors(e);
-    if (Object.keys(e).length === 0) setCreated(name.trim()); // fake action: no server
+    if (Object.keys(e).length > 0) ev.preventDefault(); // stop: don't call the server
   };
 
-  const startOver = () => {
-    setName("");
-    setDescription("");
-    setCategory("");
-    setCreated(null);
+  // Browser errors first, then anything the server rejected
+  const shown: Errors = {
+    name: errors.name ?? state.fields?.name,
+    description: errors.description ?? state.fields?.description,
+    category: errors.category ?? state.fields?.category,
   };
-
-  if (created) {
-    return (
-      <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-6">
-        <h2 className="text-lg font-bold">Board created</h2>
-        <p className="mt-1 text-sm text-muted">&ldquo;{created}&rdquo; is ready. This demo does not save data, so it will not appear in the list.</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button href="/boards">View boards</Button>
-          <Button variant="secondary" onClick={startOver}>Create another</Button>
-        </div>
-      </div>
-    );
-  }
-
   const err = (msg?: string) => msg && <p className="mt-1 text-xs text-rose-700">{msg}</p>;
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-5 rounded-xl border border-line bg-white p-4 sm:p-6">
+    <form action={formAction} onSubmit={handleSubmit} noValidate className="space-y-5 rounded-xl border border-line bg-white p-4 sm:p-6">
+      {state.error && (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+          {state.error}
+        </p>
+      )}
       <div>
         <label htmlFor="name" className="mb-1 block text-sm font-medium">Board name</label>
-        <input id="name" className={field} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!errors.name} />
-        {err(errors.name)}
+        <input id="name" name="name" className={field} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={!!shown.name} />
+        {err(shown.name)}
       </div>
       <div>
         <label htmlFor="desc" className="mb-1 block text-sm font-medium">Description</label>
-        <textarea id="desc" rows={3} className={field} value={description} onChange={(e) => setDescription(e.target.value)} aria-invalid={!!errors.description} />
-        {err(errors.description)}
+        <textarea id="desc" name="description" rows={3} className={field} value={description} onChange={(e) => setDescription(e.target.value)} aria-invalid={!!shown.description} />
+        {err(shown.description)}
       </div>
       <div>
         <label htmlFor="cat" className="mb-1 block text-sm font-medium">Category</label>
-        <select id="cat" className={field} value={category} onChange={(e) => setCategory(e.target.value)} aria-invalid={!!errors.category}>
+        <select id="cat" name="category" className={field} value={category} onChange={(e) => setCategory(e.target.value)} aria-invalid={!!shown.category}>
           <option value="">Select a category</option>
           {categories.map((c) => (
             <option key={c} value={c}>{c}</option>
           ))}
         </select>
-        {err(errors.category)}
+        {err(shown.category)}
       </div>
-      <Button type="submit">Create board</Button>
+      <Button type="submit" disabled={pending}>{pending ? "Creating…" : "Create board"}</Button>
     </form>
   );
 }
