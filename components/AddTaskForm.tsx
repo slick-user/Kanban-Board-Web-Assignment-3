@@ -2,13 +2,19 @@
 
 import { useState, type FormEvent } from "react";
 import type { Priority, Task } from "@/types";
+import type { FieldErrors } from "@/lib/board-validation";
 import { todayISO } from "@/lib/format";
 import Button from "./Button";
-import { useUsers } from "./UserProvider";
+
+/** What the parent's save returns: null on success, otherwise the server's errors */
+export type SaveResult = { error: string; fields?: FieldErrors } | null;
 
 interface AddTaskFormProps {
   boardId: string;
-  onAdd: (task: Task) => void;
+  /** Saves through a Server Action; the form waits for it and shows any server errors */
+  onAdd: (task: Task) => Promise<SaveResult>;
+  /** Names offered in the assignee dropdown (registered users), passed in by the page */
+  assignees: string[];
   onCancel: () => void;
   /** When given, the form edits this task instead of creating a new one */
   initialTask?: Task;
@@ -23,15 +29,16 @@ interface Errors {
 
 const field = "min-h-10 w-full rounded-lg border border-line px-3 py-2 text-base sm:text-sm";
 
-export default function AddTaskForm({ boardId, onAdd, onCancel, initialTask }: AddTaskFormProps) {
+export default function AddTaskForm({ boardId, onAdd, assignees, onCancel, initialTask }: AddTaskFormProps) {
   const editing = initialTask !== undefined;
-  const { users } = useUsers();
   const [title, setTitle] = useState(initialTask?.title ?? "");
   const [description, setDescription] = useState(initialTask?.description ?? "");
   const [assignee, setAssignee] = useState(initialTask?.assignee ?? "");
   const [dueDate, setDueDate] = useState(initialTask?.dueDate ?? "");
   const [priority, setPriority] = useState<Priority | "">(initialTask?.priority ?? "");
   const [errors, setErrors] = useState<Errors>({});
+  const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const validate = (): Errors => {
     const e: Errors = {};
@@ -44,23 +51,37 @@ export default function AddTaskForm({ boardId, onAdd, onCancel, initialTask }: A
     return e;
   };
 
-  const handleSubmit = (ev: FormEvent) => {
+  const handleSubmit = async (ev: FormEvent) => {
     ev.preventDefault();
     const e = validate();
     setErrors(e);
+    setFormError("");
     if (Object.keys(e).length > 0 || !priority) return;
     const fields = { title: title.trim(), description: description.trim(), priority, assignee, dueDate };
-    onAdd(
+
+    setSaving(true);
+    const result = await onAdd(
       initialTask
         ? { ...initialTask, ...fields }
-        : { id: `new-${Date.now()}`, boardId, status: "todo", tags: [], ...fields }
+        : { id: "", boardId, status: "todo", tags: [], ...fields }
     );
+    setSaving(false);
+    // The server validates again; show anything it rejected next to the right field
+    if (result) {
+      setFormError(result.error);
+      if (result.fields) setErrors(result.fields as Errors);
+    }
   };
 
   const err = (msg?: string) => msg && <p className="mt-1 text-xs text-rose-700">{msg}</p>;
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      {formError && (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+          {formError}
+        </p>
+      )}
       <div>
         <label htmlFor="title" className="mb-1 block text-sm font-medium">Title</label>
         <input id="title" className={field} value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!errors.title} />
@@ -75,10 +96,10 @@ export default function AddTaskForm({ boardId, onAdd, onCancel, initialTask }: A
           <label htmlFor="assignee" className="mb-1 block text-sm font-medium">Assignee</label>
           <select id="assignee" className={field} value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-invalid={!!errors.assignee}>
             <option value="">Select a person</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.name}>{u.name}</option>
+            {assignees.map((name) => (
+              <option key={name} value={name}>{name}</option>
             ))}
-            {assignee && !users.some((u) => u.name === assignee) && (
+            {assignee && !assignees.includes(assignee) && (
               <option value={assignee}>{assignee}</option>
             )}
           </select>
@@ -102,7 +123,7 @@ export default function AddTaskForm({ boardId, onAdd, onCancel, initialTask }: A
       </div>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button type="submit">{editing ? "Save changes" : "Add task"}</Button>
+        <Button type="submit" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Add task"}</Button>
       </div>
     </form>
   );

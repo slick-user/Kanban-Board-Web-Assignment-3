@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import type { Board, DropTarget, Priority, Status, Task } from "@/types";
-import { STATUSES, STATUS_LABEL } from "@/data";
-import AddTaskForm from "./AddTaskForm";
+import { createTaskAction, deleteTaskAction, moveTaskAction, updateTaskAction, type TaskResult } from "@/app/actions/tasks";
+import { STATUSES, STATUS_LABEL } from "@/lib/kanban";
+import AddTaskForm, { type SaveResult } from "./AddTaskForm";
 import Button from "./Button";
 import Column from "./Column";
 import ContextMenu, { type MenuEntry } from "./ContextMenu";
@@ -14,11 +15,13 @@ import { getDueState, type DueState } from "@/lib/due";
 import { todayISO } from "@/lib/format";
 import Toast from "./Toast";
 import WorkloadPanel, { type WorkloadRow } from "./WorkloadPanel";
-import { useUsers } from "./UserProvider";
 
 interface KanbanBoardProps {
   board: Board;
+  /** Loaded from MongoDB by the Server Component page */
   initialTasks: Task[];
+  /** Names for the assignee dropdown */
+  assignees: string[];
 }
 
 interface MenuState {
@@ -30,7 +33,7 @@ interface MenuState {
 const PRIORITIES: Priority[] = ["low", "medium", "high"];
 const taskPath = (t: Task) => `/boards/${t.boardId}/tasks/${t.id}`;
 
-export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
+export default function KanbanBoard({ board, initialTasks, assignees: userNames }: KanbanBoardProps) {
   const router = useRouter();
   const [items, setItems] = useState<Task[]>(initialTasks);
   const [modalOpen, setModalOpen] = useState(false);
@@ -86,11 +89,24 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
     return sort === "due" ? [...filtered].sort((a, b) => a.dueDate.localeCompare(b.dueDate)) : filtered;
   }, [items, query, priorityFilter, assigneeFilter, overdueOnly, dueById, sort]);
 
-  const { users } = useUsers();
   const assignees = useMemo(
-    () => [...new Set([...users.map((u) => u.name), ...items.map((t) => t.assignee)])].sort(),
-    [users, items]
+    () => [...new Set([...userNames, ...items.map((t) => t.assignee)])].sort(),
+    [userNames, items]
   );
+
+  /**
+   * Optimistic update: change the screen first so it feels instant, then save with a
+   * Server Action. If the server says no, put the old list back and show why.
+   */
+  const saveOrRollback = async (previous: Task[], save: () => Promise<TaskResult | { ok: true } | { ok: false; error: string }>) => {
+    const result = await save();
+    if (!result.ok) {
+      setItems(previous);
+      setToast(result.error);
+      return false;
+    }
+    return true;
+  };
 
   const clearFilters = () => {
     setQuery("");
@@ -111,35 +127,46 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
       return idx === -1 ? [...rest, moved] : [...rest.slice(0, idx), moved, ...rest.slice(idx)];
     });
 
-  const changeStatus = (id: string, status: Status) => {
-    moveTask(id, status);
-    setToast(`Moved to ${STATUS_LABEL[status]}.`);
+  const changeStatus = async (id: string, status: Status, beforeId: string | null = null) => {
+    const previous = items;
+    moveTask(id, status, beforeId);
+    if (await saveOrRollback(previous, () => moveTaskAction(id, status))) setToast(`Moved to ${STATUS_LABEL[status]}.`);
   };
 
-  const changePriority = (id: string, priority: Priority) => {
+  const changePriority = async (id: string, priority: Priority) => {
+    const previous = items;
     setItems((prev) => prev.map((t) => (t.id === id ? { ...t, priority } : t)));
-    setToast(`Priority set to ${priority}.`);
+    if (await saveOrRollback(previous, () => updateTaskAction(id, { priority }))) setToast(`Priority set to ${priority}.`);
   };
 
-  const addTask = (task: Task) => {
-    setItems((prev) => [...prev, task]);
+  // Add and edit wait for the server, so the form can show server-side errors
+  const addTask = async (task: Task): Promise<SaveResult> => {
+    const { title, description, priority, assignee, dueDate } = task;
+    const result = await createTaskAction(board.id, { title, description, priority, assignee, dueDate });
+    if (!result.ok) return result;
+    setItems((prev) => [...prev, result.task]);
     setModalOpen(false);
-    setToast(`Added "${task.title}" to To do.`);
+    setToast(`Added "${result.task.title}" to To do.`);
+    return null;
   };
 
-  const updateTask = (task: Task) => {
-    setItems((prev) => prev.map((t) => (t.id === task.id ? task : t)));
+  const updateTask = async (task: Task): Promise<SaveResult> => {
+    const { title, description, priority, assignee, dueDate } = task;
+    const result = await updateTaskAction(task.id, { title, description, priority, assignee, dueDate });
+    if (!result.ok) return result;
+    setItems((prev) => prev.map((t) => (t.id === task.id ? result.task : t)));
     setEditingId(null);
-    setToast(`Saved "${task.title}".`);
+    setToast(`Saved "${result.task.title}".`);
+    return null;
   };
 
-  // Fake action: the task is only removed from React state
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const task = items.find((t) => t.id === deletingId);
     if (!task) return;
+    const previous = items;
     setItems((prev) => prev.filter((t) => t.id !== task.id));
     setDeletingId(null);
-    setToast(`Deleted "${task.title}".`);
+    if (await saveOrRollback(previous, () => deleteTaskAction(task.id))) setToast(`Deleted "${task.title}".`);
   };
 
   const clearDrag = () => {
@@ -150,8 +177,9 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
   const handleDrop = () => {
     const task = items.find((t) => t.id === draggingId);
     if (task && dropTarget) {
-      moveTask(task.id, dropTarget.status, dropTarget.beforeId);
-      if (task.status !== dropTarget.status) setToast(`Moved to ${STATUS_LABEL[dropTarget.status]}.`);
+      // Only a change of column is saved; the order inside a column is just on screen
+      if (task.status !== dropTarget.status) changeStatus(task.id, dropTarget.status, dropTarget.beforeId);
+      else moveTask(task.id, dropTarget.status, dropTarget.beforeId);
     }
     clearDrag();
   };
@@ -300,11 +328,11 @@ export default function KanbanBoard({ board, initialTasks }: KanbanBoardProps) {
       {menu && menuTask && <ContextMenu x={menu.x} y={menu.y} entries={buildMenu(menuTask)} onClose={closeMenu} />}
 
       <Modal open={modalOpen} title="Add a task" onClose={closeModal}>
-        <AddTaskForm boardId={board.id} onAdd={addTask} onCancel={closeModal} />
+        <AddTaskForm boardId={board.id} onAdd={addTask} assignees={assignees} onCancel={closeModal} />
       </Modal>
       <Modal open={editingTask !== undefined} title="Edit task" onClose={closeEdit}>
         {editingTask && (
-          <AddTaskForm key={editingTask.id} boardId={board.id} initialTask={editingTask} onAdd={updateTask} onCancel={closeEdit} />
+          <AddTaskForm key={editingTask.id} boardId={board.id} initialTask={editingTask} onAdd={updateTask} assignees={assignees} onCancel={closeEdit} />
         )}
       </Modal>
       <Modal open={deletingTask !== undefined} title="Delete task?" onClose={closeDelete}>

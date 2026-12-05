@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type DragEvent, type MouseEvent } from "react";
 import type { Priority, Status, Task } from "@/types";
-import { STATUSES } from "@/data";
+import { STATUSES } from "@/lib/kanban";
 import type { DueState } from "@/lib/due";
 import { formatDate } from "@/lib/format";
 import Avatar from "./Avatar";
