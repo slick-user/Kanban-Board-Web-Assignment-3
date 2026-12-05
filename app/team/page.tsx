@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   description: "Everyone registered on TaskFlow, with their role and task count.",
 };
 
+// Reads MongoDB on every request; never prerender at build time (Vercel builds have no DB).
+export const dynamic = "force-dynamic";
+
 export default async function TeamPage() {
   const users = await prisma.user.findMany({
     orderBy: { createdAt: "asc" },
