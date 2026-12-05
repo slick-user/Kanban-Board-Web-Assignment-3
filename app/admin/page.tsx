@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Role } from "@prisma/client";
 
-import Badge from "@/components/Badge";
+import AdminBoardActions from "@/components/AdminBoardActions";
+import RoleSelect from "@/components/RoleSelect";
 import StatCard from "@/components/StatCard";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { formatDate } from "@/lib/format";
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
-  await requireAdmin();
+  const session = await requireAdmin();
 
   const [users, boardCount, taskCount, commentCount, boards] = await Promise.all([
     prisma.user.findMany({
@@ -32,7 +33,7 @@ export default async function AdminPage() {
     prisma.comment.count(),
     prisma.board.findMany({
       orderBy: { createdAt: "desc" },
-      take: 10,
+      take: 50,
       select: {
         id: true,
         name: true,
@@ -84,9 +85,11 @@ export default async function AdminPage() {
                   <td className="py-3 pr-3 font-medium">{user.name}</td>
                   <td className="py-3 pr-3 text-muted">{user.email}</td>
                   <td className="py-3 pr-3">
-                    <Badge
-                      label={user.role}
-                      tone={user.role === Role.ADMIN ? "high" : "brand"}
+                    <RoleSelect
+                      userId={user.id}
+                      userName={user.name}
+                      role={user.role}
+                      disabled={user.id === session.user.id}
                     />
                   </td>
                   <td className="py-3 pr-3">{user._count.boards}</td>
@@ -100,7 +103,8 @@ export default async function AdminPage() {
       </section>
 
       <section className="rounded-xl border border-line bg-white p-5">
-        <h2 className="text-lg font-bold">Recent boards</h2>
+        <h2 className="text-lg font-bold">All boards</h2>
+        <p className="mt-1 text-xs text-muted">Moderation: an admin can delete any user&apos;s board.</p>
         <ul className="mt-3 divide-y divide-line">
           {boards.map((board) => (
             <li key={board.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -111,9 +115,12 @@ export default async function AdminPage() {
                   {board._count.tasks} {board._count.tasks === 1 ? "task" : "tasks"}
                 </p>
               </div>
-              <span className="text-xs text-muted">
-                {formatDate(board.createdAt.toISOString())}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-muted">
+                  {formatDate(board.createdAt.toISOString())}
+                </span>
+                <AdminBoardActions boardId={board.id} boardName={board.name} ownerName={board.owner.name} />
+              </div>
             </li>
           ))}
         </ul>
