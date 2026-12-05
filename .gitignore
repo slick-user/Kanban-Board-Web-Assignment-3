@@ -3,6 +3,8 @@ node_modules
 out
 next-env.d.ts
 *.tsbuildinfo
+.env
 .env*.local
 .vercel
 .DS_Store
+G43.mp4
