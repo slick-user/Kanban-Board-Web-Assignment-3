@@ -2,140 +2,144 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useUsers } from "./UserProvider";
+import { useRouter } from "next/navigation";
+
+import { authClient } from "@/lib/auth-client";
+import { isValidEmail } from "@/lib/validation";
 import Button from "./Button";
 
-type Mode = "login" | "signup";
-
 interface LoginFormProps {
-  /** Starting mode; user can switch */
-  defaultMode?: Mode;
-  /** Where to link after success */
-  successHref?: string;
+  callbackUrl: string;
+  registered?: boolean;
 }
 
-const field = "min-h-10 w-full rounded-lg border border-line bg-white px-3 py-2 text-base sm:text-sm";
+const field =
+  "min-h-10 w-full rounded-lg border border-line bg-white px-3 py-2 text-base sm:text-sm";
 
-export default function LoginForm({ defaultMode = "login", successHref = "/" }: LoginFormProps) {
-  const { users, currentUser, login, createUser, logout, findUser } = useUsers();
-  const [mode, setMode] = useState<Mode>(defaultMode);
-  const [name, setName] = useState("");
-  const [role, setRole] = useState("");
-  const [errors, setErrors] = useState<{ name?: string }>({});
-  const [message, setMessage] = useState<string | null>(null);
+function loginError(error: { code?: string; message?: string } | null): string {
+  if (!error) return "Could not log in. Try again.";
+  if (
+    error.code === "INVALID_EMAIL_OR_PASSWORD" ||
+    error.message?.toLowerCase().includes("invalid email or password")
+  ) {
+    return "Wrong email or password.";
+  }
+  if (error.code === "EMAIL_NOT_VERIFIED") {
+    return "Verify your email before logging in.";
+  }
+  return error.message || "Could not log in. Try again.";
+}
 
-  const switchMode = (m: Mode) => {
-    setMode(m);
-    setErrors({});
-    setMessage(null);
-  };
+export default function LoginForm({ callbackUrl, registered = false }: LoginFormProps) {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
 
-  const handleSubmit = (ev: FormEvent) => {
-    ev.preventDefault();
-    const trimmed = name.trim();
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setFormError(null);
 
-    if (mode === "login") {
-      if (trimmed.length < 1) return setErrors({ name: "Enter your name to log in." });
-      const u = findUser(trimmed);
-      if (!u) return setErrors({ name: `No user named “${trimmed}”. Switch to “Create user” to add yourself.` });
-      const ok = login(trimmed);
-      setErrors({});
-      setMessage(ok ? `Logged in as ${u.name}. This is a fake login — nothing is saved.` : "Could not log in.");
+    const nextErrors: typeof errors = {};
+    if (!email.trim()) nextErrors.email = "Enter your email.";
+    else if (!isValidEmail(email.trim())) nextErrors.email = "Enter a valid email address.";
+    if (!password) nextErrors.password = "Enter your password.";
+
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setPending(true);
+    const { error } = await authClient.signIn.email({
+      email: email.trim().toLowerCase(),
+      password,
+      rememberMe: true,
+    });
+    setPending(false);
+
+    if (error) {
+      setFormError(loginError(error));
       return;
     }
 
-    // sign up / create user
-    if (trimmed.length < 2) return setErrors({ name: "Enter a name with at least 2 characters." });
-    if (findUser(trimmed)) return setErrors({ name: `A user named “${trimmed}” already exists. Use “Log in” instead.` });
-    const created = createUser({ name: trimmed, role });
-    setErrors({});
-    setMessage(`Created and logged in as ${created.name}. This is a fake action — nothing is saved.`);
-    setName("");
-    setRole("");
+    router.push(callbackUrl);
+    router.refresh();
   };
 
   return (
     <div className="space-y-5 rounded-xl border border-line bg-white p-4 sm:p-6">
-      {currentUser ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm">
-          <p className="font-semibold">You are logged in as {currentUser.name}</p>
-          {currentUser.role && <p className="mt-0.5 text-muted">{currentUser.role}</p>}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button href={successHref}>Continue</Button>
-            <Button variant="secondary" onClick={() => { logout(); setMessage(null); }}>Log out</Button>
-          </div>
+      {registered && (
+        <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          Account created. Log in with your email and password.
+        </p>
+      )}
+
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <div>
+          <label htmlFor="email" className="mb-1 block text-sm font-medium">
+            Email
+          </label>
+          <input
+            id="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            className={field}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? "email-error" : undefined}
+            placeholder="you@example.com"
+          />
+          {errors.email && (
+            <p id="email-error" className="mt-1 text-xs text-rose-700">
+              {errors.email}
+            </p>
+          )}
         </div>
-      ) : (
-        <>
-          <div className="inline-flex rounded-lg bg-ink/5 p-0.5" role="tablist" aria-label="Login mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "login"}
-              onClick={() => switchMode("login")}
-              className={`min-h-10 rounded-md px-4 text-sm font-medium ${mode === "login" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "signup"}
-              onClick={() => switchMode("signup")}
-              className={`min-h-10 rounded-md px-4 text-sm font-medium ${mode === "signup" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
-            >
-              Create user
-            </button>
-          </div>
 
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            <div>
-              <label htmlFor="name" className="mb-1 block text-sm font-medium">Name</label>
-              <input
-                id="name"
-                className={field}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                aria-invalid={!!errors.name}
-                placeholder={mode === "login" ? "Existing user name" : "Your name"}
-                autoComplete="name"
-              />
-              {errors.name && <p className="mt-1 text-xs text-rose-700">{errors.name}</p>}
-            </div>
+        <div>
+          <label htmlFor="password" className="mb-1 block text-sm font-medium">
+            Password
+          </label>
+          <input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            className={field}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            aria-invalid={!!errors.password}
+            aria-describedby={errors.password ? "password-error" : undefined}
+          />
+          {errors.password && (
+            <p id="password-error" className="mt-1 text-xs text-rose-700">
+              {errors.password}
+            </p>
+          )}
+        </div>
 
-            {mode === "signup" && (
-              <div>
-                <label htmlFor="role" className="mb-1 block text-sm font-medium">Role <span className="text-muted">(optional)</span></label>
-                <input
-                  id="role"
-                  className={field}
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  placeholder="e.g. Developer, Designer, QA"
-                />
-              </div>
-            )}
+        {formError && (
+          <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+            {formError}
+          </p>
+        )}
 
-            <Button type="submit" className="w-full sm:w-auto">
-              {mode === "login" ? "Log in" : "Create user"}
-            </Button>
-          </form>
-        </>
-      )}
+        <Button type="submit" className="w-full sm:w-auto" disabled={pending}>
+          {pending ? "Logging in…" : "Log in"}
+        </Button>
+      </form>
 
-      {message && (
-        <p role="status" className="rounded-lg border border-line bg-paper px-3 py-2 text-sm">
-          {message}{" "}
-          {!currentUser && <Link href={successHref} className="font-medium text-brand hover:underline">Continue</Link>}
-        </p>
-      )}
-
-      {mode === "login" && !currentUser && (
-        <p className="text-sm text-muted">
-          There are {users.length} users. See them on the <Link href="/team" className="font-medium text-brand hover:underline">Team page</Link>, or{" "}
-          <button type="button" onClick={() => switchMode("signup")} className="font-medium text-brand hover:underline">create a new user</button>.
-        </p>
-      )}
+      <p className="text-sm text-muted">
+        New here?{" "}
+        <Link
+          href={`/register?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+          className="font-medium text-brand hover:underline"
+        >
+          Create an account
+        </Link>
+      </p>
     </div>
   );
 }

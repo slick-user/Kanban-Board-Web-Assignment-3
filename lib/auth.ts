@@ -19,6 +19,8 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
+    // Register/login are separate steps in the demo.
+    autoSignIn: false,
     // Better Auth defaults to scrypt; the brief requires bcrypt or argon2.
     password: {
       hash: hashPassword,
