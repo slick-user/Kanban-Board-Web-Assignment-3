@@ -2,31 +2,31 @@
 
 import { useState, type FormEvent } from "react";
 import type { TaskComment } from "@/types";
-import { formatDate, todayISO } from "@/lib/format";
+import { addCommentAction, deleteCommentAction } from "@/app/actions/comments";
+import { formatDate } from "@/lib/format";
 import Avatar from "./Avatar";
 import Button from "./Button";
-import { useUsers } from "./UserProvider";
 
 interface TaskCommentsProps {
   taskId: string;
   initialComments: TaskComment[];
+  /** Logged-in user's name, shown next to the form (the server sets the real author) */
+  authorName: string;
   /** Longest comment the form accepts */
   maxLength?: number;
 }
 
 const MIN_LENGTH = 2;
 
-export default function TaskComments({ taskId, initialComments, maxLength = 280 }: TaskCommentsProps) {
-  const { currentUser } = useUsers();
-  const author = currentUser?.name ?? "Guest";
-
+export default function TaskComments({ taskId, initialComments, authorName: author, maxLength = 280 }: TaskCommentsProps) {
   const [comments, setComments] = useState<TaskComment[]>(initialComments);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const [posting, setPosting] = useState(false);
 
   const remaining = maxLength - text.length;
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const trimmed = text.trim();
     if (trimmed.length < MIN_LENGTH) {
@@ -37,13 +37,29 @@ export default function TaskComments({ taskId, initialComments, maxLength = 280 
       setError(`Keep it under ${maxLength} characters.`);
       return;
     }
-    // Fake action: the comment is only added to React state
-    setComments((prev) => [...prev, { id: `new-${Date.now()}`, taskId, author, text: trimmed, createdAt: todayISO() }]);
+    // Saved by a Server Action, which checks the session and validates again
+    setPosting(true);
+    const result = await addCommentAction(taskId, trimmed);
+    setPosting(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setComments((prev) => [...prev, result.comment]);
     setText("");
     setError("");
   };
 
-  const removeComment = (id: string) => setComments((prev) => prev.filter((c) => c.id !== id));
+  // Optimistic delete: remove at once, put it back if the server refuses
+  const removeComment = async (id: string) => {
+    const previous = comments;
+    setComments((prev) => prev.filter((c) => c.id !== id));
+    const result = await deleteCommentAction(id);
+    if (!result.ok) {
+      setComments(previous);
+      setError(result.error);
+    }
+  };
 
   return (
     <section className="max-w-2xl" aria-labelledby="comments-heading">
@@ -64,14 +80,16 @@ export default function TaskComments({ taskId, initialComments, maxLength = 280 
                   <p className="text-xs text-muted">{formatDate(c.createdAt)}</p>
                 </div>
                 <p className="mt-1 break-words text-sm">{c.text}</p>
-                <button
-                  type="button"
-                  onClick={() => removeComment(c.id)}
-                  aria-label={`Delete comment by ${c.author}`}
-                  className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-rose-700 hover:underline"
-                >
-                  Delete
-                </button>
+                {c.canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => removeComment(c.id)}
+                    aria-label={`Delete comment by ${c.author}`}
+                    className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-rose-700 hover:underline"
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
             </li>
           ))}
@@ -100,7 +118,7 @@ export default function TaskComments({ taskId, initialComments, maxLength = 280 
           <span className={remaining < 0 ? "font-semibold text-rose-700" : "text-muted"}>{remaining >= 0 ? `${remaining} characters left` : `${-remaining} characters over`}</span>
         </div>
         <div className="mt-3 flex justify-end">
-          <Button type="submit">Post comment</Button>
+          <Button type="submit" disabled={posting}>{posting ? "Posting…" : "Post comment"}</Button>
         </div>
       </form>
     </section>

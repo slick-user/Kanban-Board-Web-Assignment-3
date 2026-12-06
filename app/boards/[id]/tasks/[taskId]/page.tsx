@@ -5,34 +5,73 @@ import Avatar from "@/components/Avatar";
 import Badge from "@/components/Badge";
 import TaskCard from "@/components/TaskCard";
 import TaskComments from "@/components/TaskComments";
-import { getCommentsForTask } from "@/data/comments";
-import { STATUS_LABEL, getBoard, getTask, getTasksForBoard } from "@/data";
+import { requireCallerFor, taskScope } from "@/lib/access";
+import { getSession } from "@/lib/auth-helpers";
+import { isObjectId } from "@/lib/board-validation";
+import { STATUS_LABEL, toISODate, toUiTask } from "@/lib/kanban";
 import { formatDate } from "@/lib/format";
+import { prisma } from "@/lib/prisma";
 
 interface PageProps {
   params: Promise<{ id: string; taskId: string }>;
 }
 
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { taskId } = await params;
-  const task = getTask(taskId);
+  const { id, taskId } = await params;
+  const session = await getSession();
+  if (!session || !isObjectId(id) || !isObjectId(taskId)) return { title: "Task" };
+  const caller = { id: session.user.id, isAdmin: session.user.role === "ADMIN" };
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, boardId: id, ...taskScope(caller) },
+    select: { title: true, description: true },
+  });
   if (!task) return { title: "Task not found" };
-  return { title: task.title, description: task.description };
+  return { title: task.title, description: task.description || `Task on TaskFlow` };
 }
 
+/** Server Component: one task, its comments and a few other tasks, all from MongoDB. */
 export default async function TaskDetailPage({ params }: PageProps) {
   const { id, taskId } = await params;
-  const board = getBoard(id);
-  const task = getTask(taskId);
-  if (!board || !task || task.boardId !== id) notFound();
+  const caller = await requireCallerFor(`/boards/${id}/tasks/${taskId}`);
+  if (!isObjectId(id) || !isObjectId(taskId)) notFound();
 
-  const others = getTasksForBoard(id).filter((t) => t.id !== task.id).slice(0, 3);
+  // Ownership is part of the query: someone else's task is a 404, even with the right IDs
+  const row = await prisma.task.findFirst({
+    where: { id: taskId, boardId: id, ...taskScope(caller) },
+    include: {
+      board: { select: { id: true, name: true, ownerId: true } },
+      comments: {
+        orderBy: { createdAt: "asc" },
+        select: { id: true, content: true, createdAt: true, authorId: true, author: { select: { name: true } } },
+      },
+    },
+  });
+  if (!row) notFound();
+
+  const task = toUiTask(row);
+  const others = await prisma.task.findMany({
+    where: { boardId: id, id: { not: taskId } },
+    orderBy: { createdAt: "asc" },
+    take: 3,
+  });
+
+  // Same rule the delete action enforces: author, board owner or admin
+  const comments = row.comments.map((c) => ({
+    id: c.id,
+    taskId,
+    author: c.author.name,
+    text: c.content,
+    createdAt: toISODate(c.createdAt),
+    canDelete: caller.isAdmin || c.authorId === caller.id || row.board.ownerId === caller.id,
+  }));
 
   return (
     <div className="space-y-8">
       <nav className="break-words text-sm text-muted" aria-label="Breadcrumb">
         <Link href="/boards" className="hover:text-brand">Boards</Link> / {" "}
-        <Link href={`/boards/${board.id}`} className="hover:text-brand">{board.name}</Link> / {task.title}
+        <Link href={`/boards/${row.board.id}`} className="hover:text-brand">{row.board.name}</Link> / {task.title}
       </nav>
 
       <div className="max-w-2xl rounded-xl border border-line bg-white p-4 sm:p-6">
@@ -41,7 +80,7 @@ export default async function TaskDetailPage({ params }: PageProps) {
           <Badge label={`${task.priority} priority`} tone={task.priority} />
         </div>
         <h1 className="mt-3 break-words text-2xl font-bold sm:text-3xl">{task.title}</h1>
-        <p className="mt-3 text-muted">{task.description}</p>
+        {task.description && <p className="mt-3 text-muted">{task.description}</p>}
         <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted">Assignee</dt>
@@ -52,21 +91,23 @@ export default async function TaskDetailPage({ params }: PageProps) {
             <dd className="mt-1 font-medium">{formatDate(task.dueDate)}</dd>
           </div>
         </dl>
-        <div className="mt-5 flex flex-wrap gap-1">
-          {task.tags.map((tag) => (
-            <Badge key={tag} label={tag} />
-          ))}
-        </div>
+        {task.tags.length > 0 && (
+          <div className="mt-5 flex flex-wrap gap-1">
+            {task.tags.map((tag) => (
+              <Badge key={tag} label={tag} />
+            ))}
+          </div>
+        )}
       </div>
 
-      <TaskComments taskId={task.id} initialComments={getCommentsForTask(task.id)} />
+      <TaskComments taskId={task.id} initialComments={comments} authorName={caller.name} />
 
       {others.length > 0 && (
         <section>
           <h2 className="mb-3 text-xl font-bold">Other tasks on this board</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {others.map((t) => (
-              <TaskCard key={t.id} task={t} href={`/boards/${t.boardId}/tasks/${t.id}`} />
+              <TaskCard key={t.id} task={toUiTask(t)} href={`/boards/${t.boardId}/tasks/${t.id}`} />
             ))}
           </div>
         </section>

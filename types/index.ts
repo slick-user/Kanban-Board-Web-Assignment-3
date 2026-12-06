@@ -48,4 +48,6 @@ export interface TaskComment {
   text: string;
   /** ISO date (YYYY-MM-DD) */
   createdAt: string;
+  /** Whether the logged-in user may delete it (worked out on the server) */
+  canDelete?: boolean;
 }
