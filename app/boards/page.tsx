@@ -31,6 +31,9 @@ export default async function BoardsPage() {
     },
   });
 
+  // This user's stars (the Favorite join collection)
+  const favourites = await prisma.favorite.findMany({ where: { userId: caller.id }, select: { boardId: true } });
+
   const withCounts = boards.map((b) => ({ ...toUiBoard(b), taskCount: b._count.tasks }));
   const categories = [...new Set([...DEFAULT_CATEGORIES, ...boards.map((b) => b.category)])].sort();
 
@@ -43,7 +46,7 @@ export default async function BoardsPage() {
         </div>
         <Button href="/boards/new">New board</Button>
       </div>
-      <BoardsExplorer boards={withCounts} categories={categories} />
+      <BoardsExplorer boards={withCounts} categories={categories} initialFavouriteIds={favourites.map((f) => f.boardId)} />
     </div>
   );
 }
