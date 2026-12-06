@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { generateText } from "ai";
+import { generateObject } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
+import { z } from "zod";
 
 import { requireApiUser } from "@/lib/auth-helpers";
 import { cleanText, isObjectId } from "@/lib/validation";
@@ -29,6 +30,12 @@ function getModel() {
   const model = process.env.AI_MODEL || "gpt-4o-mini";
   return provider(model);
 }
+
+const suggestionSchema = z.object({
+  title: z.string().min(3).max(120).describe("Short, actionable task title."),
+  description: z.string().min(10).max(700).describe("2-4 plain sentences describing goal, key work, and done condition."),
+  priority: z.enum(["low", "medium", "high"]).describe("Suggested task priority."),
+});
 
 export async function POST(request: Request) {
   const authz = await requireApiUser(request);
@@ -61,37 +68,46 @@ export async function POST(request: Request) {
   if (boardId && !isObjectId(boardId)) {
     return NextResponse.json({ error: "Invalid board id." }, { status: 400 });
   }
-  if (!title || title.length < 3) {
-    return NextResponse.json({ error: "Provide a task title (at least 3 characters)." }, { status: 400 });
+  if ((!title || title.length < 3) && (!context || context.length < 5)) {
+    return NextResponse.json({ error: "Provide a task title or a bit of context for the AI." }, { status: 400 });
   }
 
   const prompt = [
-    `Write a clear Kanban task description for this task title: "${title}".`,
-    priority ? `Priority: ${priority}.` : "",
-    context ? `Extra context from the user: ${context}` : "",
-    "Output requirements:",
-    "- 2 to 4 short sentences, plain text only.",
-    "- Mention the goal, key work, and a concrete done condition.",
-    "- Do not invent deadlines, people, or external systems.",
-    "- Keep it under 700 characters.",
+    "Draft a Kanban task for a student/team task board.",
+    title ? `Current title: "${title}"` : "No title yet; propose a clear title.",
+    priority ? `Current priority: ${priority}.` : "Choose an appropriate priority.",
+    context ? `User context/notes: ${context}` : "",
+    "Rules:",
+    "- Return structured fields: title, description, priority.",
+    "- Description must be plain text, 2 to 4 short sentences.",
+    "- Mention goal, key work, and a concrete done condition.",
+    "- Do not invent assignees, due dates, tags, or external systems.",
+    "- Keep description under 700 characters.",
   ]
     .filter(Boolean)
     .join("\n");
 
   try {
-    const { text } = await generateText({
+    const { object } = await generateObject({
       model,
+      schema: suggestionSchema,
       prompt,
-      maxOutputTokens: 180,
+      maxOutputTokens: 220,
       temperature: 0.4,
     });
-    const description = cleanText(text, 1000);
-    if (!description) {
+
+    const suggestion = {
+      title: cleanText(object.title, 120) ?? title ?? "Untitled task",
+      description: cleanText(object.description, 1000) ?? "",
+      priority: object.priority,
+    };
+    if (!suggestion.description) {
       return NextResponse.json({ error: "The AI returned an empty description. Try again." }, { status: 502 });
     }
-    return NextResponse.json({ ok: true, description });
+
+    return NextResponse.json({ ok: true, suggestion });
   } catch (error) {
     console.error("AI task description failed", error);
-    return NextResponse.json({ error: "Could not generate a description right now." }, { status: 500 });
+    return NextResponse.json({ error: "Could not generate a task suggestion right now." }, { status: 500 });
   }
 }
