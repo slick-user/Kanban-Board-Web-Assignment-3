@@ -265,7 +265,7 @@ props for Footer/NewBoardForm, task comments, and the About page.
 ## Links
 
 - Repository: https://github.com/slick-user/Kanban-Board-Web-Assignment-3
-- Semester project video: <add the Google Drive / YouTube link>
+- Semester project video: https://youtu.be/Ol3Sq8PUhic
 - Assignment 3 video: https://youtu.be/LI2jF7JeCrw
 - Vercel: https://kanban-board-web-assignment-3.vercel.app/
 
