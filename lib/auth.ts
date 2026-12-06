@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 
@@ -65,6 +66,37 @@ export const auth = betterAuth({
     },
   },
   socialProviders,
+  hooks: {
+    /**
+     * Runs before every auth request. For sign-up it rejects a duplicate email with a clear error.
+     * Without this, Better Auth answers a duplicate with a fake "success" when autoSignIn is
+     * false (to hide which emails exist), so the form would say "account created" and nothing
+     * would be saved. The brief asks for a clear duplicate-email error instead.
+     */
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-up/email") return;
+      const body = (ctx.body ?? {}) as { name?: unknown; email?: unknown };
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+
+      // Same rules as the register form, for anyone calling the API directly
+      if (name.length < 2) {
+        throw new APIError("BAD_REQUEST", { code: "INVALID_NAME", message: "Enter your name (at least 2 characters)." });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Enter a valid email address." });
+      }
+
+      // Emails are stored in lower case, so this also catches USER@test.com vs user@test.com
+      const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+      if (existing) {
+        throw new APIError("UNPROCESSABLE_ENTITY", {
+          code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL",
+          message: "User already exists. Use another email.",
+        });
+      }
+    }),
+  },
   account: {
     accountLinking: {
       enabled: true,
