@@ -10,12 +10,16 @@ export const metadata: Metadata = {
 };
 
 interface LoginPageProps {
-  searchParams: Promise<{ callbackUrl?: string; registered?: string }>;
+  searchParams: Promise<{ callbackUrl?: string; registered?: string; error?: string }>;
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
   const callbackUrl = safeCallbackUrl(params.callbackUrl);
+  const providers = {
+    github: Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET),
+    google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+  };
 
   return (
     <div className="mx-auto max-w-md space-y-4">
@@ -32,7 +36,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           .
         </p>
       </div>
-      <LoginForm callbackUrl={callbackUrl} registered={params.registered === "1"} />
+      <LoginForm
+        callbackUrl={callbackUrl}
+        registered={params.registered === "1"}
+        oauthError={params.error}
+        providers={providers}
+      />
     </div>
   );
 }

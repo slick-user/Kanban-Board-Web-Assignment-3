@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import BoardCoverUpload from "@/components/BoardCoverUpload";
 import KanbanBoard from "@/components/KanbanBoard";
+import ReportBoardForm from "@/components/ReportBoardForm";
 import { boardScope, requireCallerFor } from "@/lib/access";
 import { getSession } from "@/lib/auth-helpers";
 import { isObjectId } from "@/lib/board-validation";
@@ -43,5 +45,15 @@ export default async function BoardPage({ params }: PageProps) {
   const users = await prisma.user.findMany({ select: { name: true }, orderBy: { name: "asc" } });
   const assignees = [...new Set([...users.map((u) => u.name), ...board.tasks.flatMap((t) => (t.assignee ? [t.assignee] : []))])].sort();
 
-  return <KanbanBoard board={toUiBoard(board)} initialTasks={board.tasks.map(toUiTask)} assignees={assignees} />;
+  const canEdit = caller.id === board.ownerId || caller.isAdmin;
+  const canReport = caller.id !== board.ownerId;
+  const uiBoard = { ...toUiBoard(board), cover: board.cover };
+
+  return (
+    <div className="space-y-6">
+      {canEdit && <BoardCoverUpload boardId={board.id} />}
+      {canReport && <ReportBoardForm boardId={board.id} />}
+      <KanbanBoard board={uiBoard} initialTasks={board.tasks.map(toUiTask)} assignees={assignees} />
+    </div>
+  );
 }

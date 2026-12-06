@@ -10,6 +10,13 @@ datasource db {
 enum Role {
   USER
   ADMIN
+  MODERATOR
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
 }
 
 enum Status {
@@ -39,12 +46,14 @@ model User {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  sessions  Session[]
-  accounts  Account[]
-  boards    Board[]    @relation("BoardOwner")
-  tasks     Task[]     @relation("TaskCreator")
-  comments  Comment[]
-  favorites Favorite[]
+  sessions        Session[]
+  accounts        Account[]
+  boards          Board[]    @relation("BoardOwner")
+  tasks           Task[]     @relation("TaskCreator")
+  comments        Comment[]
+  favorites       Favorite[]
+  reportsFiled    Report[]   @relation("ReportsFiled")
+  reportsResolved Report[]   @relation("ReportsResolved")
 }
 
 model Session {
@@ -94,16 +103,18 @@ model Verification {
 // ---------------------------------------------------------------------------
 
 model Board {
-  id          String     @id @default(auto()) @map("_id") @db.ObjectId
-  name        String
-  description String
-  category    String
-  cover       String     @default("/covers/b1.svg")
-  ownerId     String     @db.ObjectId
-  owner       User       @relation("BoardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  tasks       Task[]
-  favoritedBy Favorite[]
-  createdAt   DateTime   @default(now())
+  id            String     @id @default(auto()) @map("_id") @db.ObjectId
+  name          String
+  description   String
+  category      String
+  cover         String     @default("/covers/b1.svg")
+  coverPublicId String?
+  ownerId       String     @db.ObjectId
+  owner         User       @relation("BoardOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  tasks         Task[]
+  favoritedBy   Favorite[]
+  reports       Report[]
+  createdAt     DateTime   @default(now())
 
   @@index([ownerId])
 }
@@ -151,4 +162,23 @@ model Favorite {
 
   @@unique([userId, boardId])
   @@index([boardId])
+}
+
+model Report {
+  id           String       @id @default(auto()) @map("_id") @db.ObjectId
+  reason       String
+  status       ReportStatus @default(OPEN)
+  notes        String?
+  boardId      String       @db.ObjectId
+  board        Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  reporterId   String       @db.ObjectId
+  reporter     User         @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedById String?      @db.ObjectId
+  resolvedBy   User?        @relation("ReportsResolved", fields: [resolvedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now())
+  resolvedAt   DateTime?
+
+  @@index([boardId])
+  @@index([reporterId])
+  @@index([status])
 }

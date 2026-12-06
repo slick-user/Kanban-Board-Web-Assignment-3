@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 
 import type { Caller } from "@/lib/api";
-import { getSession } from "@/lib/auth-helpers";
+import { getSession, getSessionFromRequest, hasRole, jsonError, type AppRole } from "@/lib/auth-helpers";
+import { prisma } from "@/lib/prisma";
 
 /**
  * Ownership rules for boards and tasks, written once and used by pages, Route Handlers
@@ -30,4 +31,41 @@ export async function requireCallerFor(path: string): Promise<Caller & { name: s
   const session = await getSession();
   if (!session) redirect(`/login?callbackUrl=${encodeURIComponent(path)}`);
   return { id: session.user.id, name: session.user.name, isAdmin: session.user.role === "ADMIN" };
+}
+
+export async function getOwnedBoard(boardId: string, userId: string) {
+  return prisma.board.findFirst({ where: { id: boardId, ownerId: userId } });
+}
+
+export async function requireOwnedBoard(boardId: string) {
+  const session = await getSession();
+  if (!session) return { error: "Unauthorized" as const };
+  const board = await getOwnedBoard(boardId, session.user.id);
+  if (!board) return { error: "Not found" as const };
+  return { session, board };
+}
+
+export async function requireApiOwnedBoard(request: Request, boardId: string) {
+  const session = await getSessionFromRequest(request);
+  if (!session) return { error: jsonError("Unauthorized", 401) as Response };
+  const board = await getOwnedBoard(boardId, session.user.id);
+  if (!board) {
+    // Hide existence of boards the caller does not own.
+    return { error: jsonError("Board not found", 404) as Response };
+  }
+  return { session, board };
+}
+
+export function canModerate(role: unknown): boolean {
+  return hasRole({ role }, ["MODERATOR", "ADMIN"]);
+}
+
+export function canAdmin(role: unknown): boolean {
+  return hasRole({ role }, ["ADMIN"]);
+}
+
+export function roleLabel(role: AppRole | string | null | undefined): string {
+  if (role === "ADMIN") return "ADMIN";
+  if (role === "MODERATOR") return "MODERATOR";
+  return "USER";
 }

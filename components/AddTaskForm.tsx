@@ -88,8 +88,41 @@ export default function AddTaskForm({ boardId, onAdd, assignees, onCancel, initi
         {err(errors.title)}
       </div>
       <div>
-        <label htmlFor="description" className="mb-1 block text-sm font-medium">Description (optional)</label>
-        <textarea id="description" rows={3} className={field} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor="description" className="block text-sm font-medium">Description (optional)</label>
+          <button
+            type="button"
+            disabled={false}
+            className="inline-flex min-h-8 items-center rounded-md border border-line px-2.5 text-xs font-medium hover:border-brand hover:text-brand disabled:opacity-50"
+            onClick={async () => {
+              const btn = document.activeElement as HTMLButtonElement | null;
+              if (btn) btn.disabled = true;
+              const setMsg = (msg: string) => { const el = document.getElementById('ai-desc-error'); if (el) { el.textContent = msg; el.classList.remove('hidden'); } };
+              const clearMsg = () => { const el = document.getElementById('ai-desc-error'); if (el) { el.textContent=''; el.classList.add('hidden'); } };
+              clearMsg();
+              if (title.trim().length < 3) { setMsg('Enter a task title first (at least 3 characters).'); if (btn) btn.disabled=false; return; }
+              try {
+                const res = await fetch('/api/ai/task-description', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ title: title.trim(), context: description.trim() || undefined, priority: priority || undefined, boardId }),
+                });
+                const data = (await res.json().catch(() => ({}))) as { description?: string; error?: string };
+                if (!res.ok || !data.description) { setMsg(data.error || 'Could not generate a description.'); return; }
+                setDescription(data.description);
+              } catch {
+                setMsg('Could not reach the AI service. Try again.');
+              } finally {
+                if (btn) btn.disabled = false;
+              }
+            }}
+          >
+            Generate with AI
+          </button>
+        </div>
+        <textarea id="description" rows={4} className={field} value={description} onChange={(e) => setDescription(e.target.value)} />
+        <p className="mt-1 text-xs text-muted">AI can draft a description from the title. Review and edit it before saving.</p>
+        <p id="ai-desc-error" className="mt-1 hidden text-xs text-rose-700" role="alert"></p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>

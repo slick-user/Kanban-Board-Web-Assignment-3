@@ -36,12 +36,14 @@ export async function adminDeleteBoardAction(boardId: string): Promise<AdminResu
   return { ok: true };
 }
 
-/** Promote a user to ADMIN or demote to USER. An admin cannot change their own role. */
+/** Promote/demote a user role. An admin cannot change their own role. */
 export async function adminSetRoleAction(userId: string, role: string): Promise<AdminResult> {
   const check = await adminOnly();
   if (!check.ok) return check;
   if (!isObjectId(userId)) return { ok: false, error: "User not found." };
-  if (role !== "USER" && role !== "ADMIN") return { ok: false, error: "Role must be USER or ADMIN." };
+  if (role !== "USER" && role !== "ADMIN" && role !== "MODERATOR") {
+    return { ok: false, error: "Role must be USER, MODERATOR, or ADMIN." };
+  }
   if (userId === check.adminId) return { ok: false, error: "You cannot change your own role." };
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });

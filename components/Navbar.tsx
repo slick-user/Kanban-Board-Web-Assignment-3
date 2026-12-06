@@ -29,12 +29,14 @@ export default function Navbar() {
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user;
   const isAdmin = user?.role === "ADMIN";
+  const isModerator = user?.role === "MODERATOR" || isAdmin;
 
   const links: NavLink[] = user
     ? [
         baseLinks[0],
         { href: "/dashboard", label: "Dashboard" },
         ...baseLinks.slice(1),
+        ...(isModerator ? [{ href: "/moderator", label: "Moderator" }] : []),
         ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
       ]
     : baseLinks;

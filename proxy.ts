@@ -3,8 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 
 const AUTH_PAGES = ["/login", "/register"];
-const PROTECTED_PREFIXES = ["/dashboard", "/admin"];
+const PROTECTED_PREFIXES = ["/dashboard", "/admin", "/moderator"];
 const ADMIN_PREFIX = "/admin";
+const MODERATOR_PREFIX = "/moderator";
 
 function startsWithPath(pathname: string, prefix: string) {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -18,6 +19,7 @@ export async function proxy(request: NextRequest) {
     startsWithPath(pathname, prefix),
   );
   const isAdminArea = startsWithPath(pathname, ADMIN_PREFIX);
+  const isModeratorArea = startsWithPath(pathname, MODERATOR_PREFIX);
 
   if (!isAuthPage && !isProtected) {
     return NextResponse.next();
@@ -27,7 +29,7 @@ export async function proxy(request: NextRequest) {
     .getSession({ headers: request.headers })
     .catch(() => null);
 
-  // Anonymous users cannot reach the dashboard or admin area.
+  // Anonymous users cannot reach protected areas.
   if (isProtected && !session) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
@@ -39,8 +41,15 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  // Role gate. The page/handler re-checks this too; proxy is only the first check.
-  if (isAdminArea && session?.user.role !== "ADMIN") {
+  const role = session?.user.role;
+
+  // Admin area is ADMIN only.
+  if (isAdminArea && role !== "ADMIN") {
+    return NextResponse.redirect(new URL("/403", request.url));
+  }
+
+  // Moderator area allows MODERATOR and ADMIN (admins retain all access).
+  if (isModeratorArea && role !== "MODERATOR" && role !== "ADMIN") {
     return NextResponse.redirect(new URL("/403", request.url));
   }
 
@@ -48,5 +57,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/admin/:path*", "/login", "/register"],
+  matcher: ["/dashboard/:path*", "/admin/:path*", "/moderator/:path*", "/login", "/register"],
 };

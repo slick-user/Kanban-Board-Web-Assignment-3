@@ -11,6 +11,8 @@ import Button from "./Button";
 interface LoginFormProps {
   callbackUrl: string;
   registered?: boolean;
+  oauthError?: string;
+  providers: { github: boolean; google: boolean };
 }
 
 const field =
@@ -30,13 +32,35 @@ function loginError(error: { code?: string; message?: string } | null): string {
   return error.message || "Could not log in. Try again.";
 }
 
-export default function LoginForm({ callbackUrl, registered = false }: LoginFormProps) {
+export default function LoginForm({ callbackUrl, registered = false, oauthError, providers }: LoginFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [oauthPending, setOauthPending] = useState<"github" | "google" | null>(null);
+
+  const oauthMessage = (() => {
+    if (!oauthError) return null;
+    if (oauthError === "OAuthAccountNotLinked") return "That email is already linked to a different sign-in method.";
+    if (oauthError === "access_denied") return "OAuth sign-in was cancelled.";
+    return "OAuth sign-in failed. Check provider configuration and try again.";
+  })();
+
+  const signInWithProvider = async (provider: "github" | "google") => {
+    setFormError(null);
+    setOauthPending(provider);
+    const { error } = await authClient.signIn.social({
+      provider,
+      callbackURL: callbackUrl,
+      errorCallbackURL: `/login?callbackUrl=${encodeURIComponent(callbackUrl)}`,
+    });
+    if (error) {
+      setOauthPending(null);
+      setFormError(error.message || "Could not start OAuth sign-in.");
+    }
+  };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -72,6 +96,11 @@ export default function LoginForm({ callbackUrl, registered = false }: LoginForm
       {registered && (
         <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
           Account created. Log in with your email and password.
+        </p>
+      )}
+      {oauthMessage && (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+          {oauthMessage}
         </p>
       )}
 
@@ -126,10 +155,41 @@ export default function LoginForm({ callbackUrl, registered = false }: LoginForm
           </p>
         )}
 
-        <Button type="submit" className="w-full sm:w-auto" disabled={pending}>
+        <Button type="submit" className="w-full sm:w-auto" disabled={pending || oauthPending !== null}>
           {pending ? "Logging in…" : "Log in"}
         </Button>
       </form>
+
+      {(providers.github || providers.google) && (
+        <div className="space-y-3 border-t border-line pt-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted">Or continue with</p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            {providers.github && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full"
+                disabled={oauthPending !== null || pending}
+                onClick={() => signInWithProvider("github")}
+              >
+                {oauthPending === "github" ? "Connecting…" : "GitHub"}
+              </Button>
+            )}
+            {providers.google && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full"
+                disabled={oauthPending !== null || pending}
+                onClick={() => signInWithProvider("google")}
+              >
+                {oauthPending === "google" ? "Connecting…" : "Google"}
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-muted">OAuth accounts are created as normal users (USER role).</p>
+        </div>
+      )}
 
       <p className="text-sm text-muted">
         New here?{" "}
