@@ -21,9 +21,9 @@ Data is stored in **MongoDB** through **Prisma**. Sessions and passwords are man
 **Better Auth** with **bcrypt** hashing, and access is split between `USER` and `ADMIN`
 roles.
 
-**Current status:** the database schema, seed, auth, `proxy.ts`, dashboard, admin area
-and team page are backed by MongoDB. The board/task UI still reads the Assignment 3 mock
-data and is being migrated to the database by Talha and Mudassir.
+All data lives in MongoDB: the Assignment 3 mock data has been removed. Pages read the
+database directly in Server Components, forms save through Server Actions, and the same
+rules are available as a REST API under `/api`.
 
 ## Stack
 
@@ -40,12 +40,12 @@ data and is being migrated to the database by Talha and Mudassir.
 Requires Node.js 20.9+ and Bun (or npm). A MongoDB connection is required.
 
 ```bash
-bun install
+bun install             # or: npm install
 
 cp .env.example .env    # then fill in the values
-bun run db:push         # create collections and indexes
-bun run db:seed         # admin, two users, 6 boards, 20 tasks, comments, favourites
-bun run dev             # http://localhost:3000
+bun run db:push         # or: npx prisma db push   (MongoDB has no migrate, see below)
+bun run db:seed         # or: npx prisma db seed   (admin, two users, 6 boards, 20 tasks, comments, favourites)
+bun run dev             # or: npm run dev          → http://localhost:3000
 ```
 
 Production build:
@@ -109,19 +109,64 @@ Passwords are stored as bcrypt hashes (`$2b$12$...`) in `Account.password`, neve
 
 | Route | Access | Shows |
 |---|---|---|
-| `/` | Public | Hero, stats and featured boards |
-| `/boards` | Public | All boards with search, category filter, sort and favourites |
-| `/boards/new` | Public | Create-board form |
-| `/boards/[id]` | Public | Kanban board: drag cards, filter, add/edit/delete tasks (dynamic) |
-| `/boards/[id]/tasks/[taskId]` | Public | Task detail (dynamic) |
+| `/` | Public | Site-wide totals; your latest boards when logged in |
+| `/login` | Public (logged-in users are redirected to `/dashboard`) | Email/password login with `callbackUrl` support |
+| `/register` | Public (logged-in users are redirected to `/dashboard`) | Name/email/password registration |
 | `/about` | Public | About the app and team |
-| `/team` | Public | Registered users with role and task counts (Database) |
-| `/login` | Public | Email/password login with `callbackUrl` support |
-| `/register` | Public | Name/email/password registration |
-| `/dashboard` | Signed in | Personal or admin statistics and recent boards (Database) |
-| `/admin` | `ADMIN` only | All users, boards and tasks (Database) |
+| `/team` | Public | Registered users with role and task counts |
+| `/boards` | Logged in | Your boards (admin: all boards) with search, category filter, sort and saved favourites |
+| `/boards/new` | Logged in | Create-board form (Server Action) |
+| `/boards/[id]` | Logged in, owner or admin | Kanban board: drag cards, filter, add/edit/move/delete tasks (dynamic) |
+| `/boards/[id]/tasks/[taskId]` | Logged in, owner or admin | Task detail with saved comments (dynamic) |
+| `/dashboard` | Logged in | Personal statistics and recent boards |
+| `/admin` | `ADMIN` only | All users (change role) and all boards (delete any board) |
 | `/403` | — | Friendly "no access" page |
-| unknown URL / ID | — | `not-found.tsx` (404) |
+| unknown URL / ID, or a board you don't own | — | `not-found.tsx` (404) |
+
+`/dashboard/*` and `/admin/*` are guarded first by `proxy.ts`. The board pages check the
+session themselves and send logged-out users to `/login?callbackUrl=...`.
+
+## API endpoints
+
+All responses are JSON. Errors are always `{ "error": "..." }`; validation errors also include
+`"fields": { "name": "..." }`. Auth is the Better Auth session cookie (log in with
+`POST /api/auth/sign-in/email`). A record you do not own returns **404**, so IDs cannot be
+used to discover other users' data.
+
+| Method | Path | Auth | Role | Request body / query | Success response |
+|---|---|---|---|---|---|
+| POST | `/api/auth/sign-up/email` | Public | — | `{ name, email, password }` | 200 user (no password) |
+| POST | `/api/auth/sign-in/email` | Public | — | `{ email, password }` | 200 + session cookie |
+| POST | `/api/auth/sign-out` | Logged in | any | — | 200 |
+| GET | `/api/boards` | Logged in | USER: own, ADMIN: all | `?q=&category=&page=&limit=&sort=` (`sort=name`, `-createdAt`, `category`) | 200 `{ items, page, limit, total, totalPages }` |
+| POST | `/api/boards` | Logged in | any | `{ name (3–60), description (10–300), category, cover? }` | 201 board |
+| GET | `/api/boards/:id` | Logged in | owner or ADMIN | — | 200 board with `tasks` |
+| PATCH | `/api/boards/:id` | Logged in | owner or ADMIN | any of `{ name, description, category, cover }` | 200 board |
+| DELETE | `/api/boards/:id` | Logged in | owner or ADMIN | — | 200 `{ ok, id }` (tasks, comments, favourites cascade) |
+| GET | `/api/boards/:id/tasks` | Logged in | owner or ADMIN | `?q=&status=&priority=&page=&limit=&sort=` | 200 paginated tasks |
+| POST | `/api/boards/:id/tasks` | Logged in | owner or ADMIN | `{ title (3–80), priority, dueDate (YYYY-MM-DD, not past), description?, status?, assignee?, tags? }` | 201 task |
+| GET | `/api/tasks/:id` | Logged in | board owner or ADMIN | — | 200 task |
+| PATCH | `/api/tasks/:id` | Logged in | board owner or ADMIN | any task field, e.g. `{ "status": "DONE" }` | 200 task |
+| DELETE | `/api/tasks/:id` | Logged in | board owner or ADMIN | — | 200 `{ ok, id }` |
+| POST | `/api/boards/:id/favorite` | Logged in | owner or ADMIN | — | 201 favourite |
+| DELETE | `/api/boards/:id/favorite` | Logged in | owner or ADMIN | — | 200 `{ ok, boardId }` |
+| GET | `/api/admin/users` | Logged in | **ADMIN only** (USER gets 403) | — | 200 `{ items, total }` (no passwords) |
+
+Status codes: 200/201 success · 400 invalid input or ID · 401 not logged in · 403 logged in
+but not an admin · 404 missing or not yours · 500 unexpected error (generic message only).
+
+A ready-made Postman collection with all of these requests, including the 401/403/404
+authorisation tests, is in [`docs/TaskFlow.postman_collection.json`](docs/TaskFlow.postman_collection.json).
+
+## Server Actions
+
+| Action | File | Used by | Checks |
+|---|---|---|---|
+| `createBoardAction` | `app/actions/boards.ts` | New board form (`useActionState`) | session, validation |
+| `createTaskAction`, `updateTaskAction`, `moveTaskAction`, `deleteTaskAction` | `app/actions/tasks.ts` | Kanban board | session, board ownership, validation |
+| `toggleFavoriteAction` | `app/actions/favorites.ts` | Board stars on `/boards` | session, board ownership |
+| `addCommentAction`, `deleteCommentAction` | `app/actions/comments.ts` | Task page comments | session, task ownership; delete: author, board owner or admin |
+| `adminDeleteBoardAction`, `adminSetRoleAction` | `app/actions/admin.ts` | `/admin` | ADMIN role checked inside the action |
 
 ## Auth and authorisation
 
@@ -132,8 +177,8 @@ Passwords are stored as bcrypt hashes (`$2b$12$...`) in `Account.password`, neve
   are redirected to `/login?callbackUrl=...`; signed-in users are redirected away from
   `/login` and `/register`; non-admins are redirected from `/admin/*` to `/403`.
 - The proxy is **not** the only check. Server Components call `requireUser()` /
-  `requireAdmin()`, and every future route handler and Server Action must re-check the
-  session and role itself.
+  `requireAdmin()`, and every Route Handler and Server Action re-checks the session and
+  role itself (`lib/api.ts`, `lib/access.ts`, `app/actions/*`).
 - Ownership rule: queries are scoped with `ownerId: session.user.id`; a record that the
   caller does not own is treated as **404**, so an ID cannot be used to read another
   user's data.
@@ -174,17 +219,25 @@ Full contract (error shape, status codes, ownership, pagination, validation) is 
 ## Project structure
 
 ```
-app/                routes, layouts, loading.tsx / error.tsx for data routes
-app/api/auth/       Better Auth catch-all route handler
+app/                pages, layouts, loading.tsx / error.tsx for the data routes
+app/api/            Route Handlers: boards, tasks, favourites, admin users, Better Auth
+app/actions/        Server Actions ("use server"): boards, tasks, favourites, comments, admin
 components/         typed reusable components (Server + Client)
-data/               Assignment 3 mock data still used by the board UI
-docs/               handoff contract
+docs/
+  erd.png           final ERD
+  TaskFlow.postman_collection.json   API collection (incl. authorisation tests)
+  CONTRACT.md       backend conventions shared by the team
 lib/
+  access.ts         ownership rules (boardScope / taskScope) + page login guard
+  api.ts            JSON error helpers, session lookup, generic 500 wrapper
   auth.ts           Better Auth configuration
   auth-client.ts    browser auth client
   auth-helpers.ts   session + role guards
+  board-validation.ts  input validation shared by API and Server Actions
+  kanban.ts         column list and database ↔ UI mapping
   password.ts       bcrypt hash/verify
   prisma.ts         single shared Prisma client
+  selects.ts        Prisma `select` shapes (only safe fields are returned)
   validation.ts     callback URL / email validation
 prisma/
   schema.prisma     data model
@@ -195,29 +248,29 @@ types/              TypeScript types
 
 ## Assignment 3 contributions (archive)
 
-The Assignment 3 frontend work was split **12 / 12 / 12**.
-
-| Member | Tasks (12 each) | Features |
-|---|---|---|
-| Azlan Ali Khan (24I-2110) | Pages: `/`, `/boards`, `/about`, `app/layout.tsx`. Components: `KanbanBoard`, `Column`, `BoardTaskCard`, `ContextMenu`, `Navbar`, `Badge`, `Avatar`, `Button`. | app scaffolding; responsive UI; mobile tap-target improvements; shared layout + nav; mock data + TypeScript types |
-| Talha Malik (24I-2066) | Pages: `/boards/new`, `/boards/[id]`, `/login`, `app/not-found.tsx`. Components: `AddTaskForm`, `NewBoardForm`, `LoginForm`, `TaskFilterBar`, `SearchFilterBar`, `Modal`, `EmptyState`, `UserList`. | controlled validated forms + error messages; search/filter/sort; edit task; fake login + create-user; 404; 375 px overflow fix |
-| Mudassir Mumtaz (24I-2021) | Pages: `/boards/[id]/tasks/[taskId]`, `/team`, `app/boards/[id]/loading.tsx`. Components: `Footer`, `FavouriteButton`, `TaskCard`, `StatCard`, `BoardCard`, `BoardsExplorer`, `Toast`, `UserCard`, `UserProvider`. | favourites + filter; delete + confirmation; typed props; About + README; loading skeleton; team listing |
+As shown in the Git history: Azlan built the original app (all pages, the component
+library, the Kanban board, mock data and responsive UI, later the users/login demo).
+Talha added the task filter bar, edit task, due-date tracking, the team workload panel and
+a mobile overflow fix. Mudassir added favourites, delete task with confirmation, typed
+props for Footer/NewBoardForm, task comments, and the About page.
 
 ## Semester project contributions
 
-| Member | Backend scope |
+| Member | What they built (see `git log`) |
 |---|---|
-| Azlan Ali Khan | Prisma schema, shared client, seed, Better Auth, bcrypt, `proxy.ts`, env/security, dashboard + admin foundation |
-| Talha Malik | Boards/tasks API route handlers, Server Actions, ownership checks, input validation |
-| Mudassir Mumtaz | Admin/dashboard data features, DB-backed board/task UI integration, `loading.tsx` / `error.tsx`, hardening, ERD, Postman collection, README, Vercel |
+| Azlan Ali Khan (24I-2110) | Prisma schema and shared client, MongoDB seed, Better Auth with bcrypt, register/login/logout forms, session navbar, `proxy.ts`, `/dashboard`, `/admin` (read view), `/403`, `/team`, `.env.example`, backend contract, Vercel setup |
+| Talha Malik (24I-2066) | Shared validation (`lib/board-validation.ts`), ownership rules (`lib/access.ts`), JSON error helpers and safe selects; boards Route Handlers (`/api/boards`, `/api/boards/[id]`) with search/filter/pagination; Server Actions for boards and tasks; `/boards`, `/boards/new` and `/boards/[id]` reading the database; Kanban board saving through Server Actions with optimistic updates; admin moderation (delete any board, change roles, `/api/admin/users` returning 403 to non-admins) |
+| Mudassir Mumtaz (24I-2021) | Tasks Route Handlers (`/api/boards/[id]/tasks`, `/api/tasks/[id]`) with filters and pagination; favourites saved to the database (Server Action + `/api/boards/[id]/favorite`); task page and comments from the database (comment Server Actions with author/owner/admin rules); home page from the database; `loading.tsx` / `error.tsx` for the board routes; removal of the mock data; ERD, Postman collection and README |
 
 ## Links
 
 - Repository: https://github.com/slick-user/Kanban-Board-Web-Assignment-3
+- Semester project video: <add the Google Drive / YouTube link>
 - Assignment 3 video: https://youtu.be/LI2jF7JeCrw
 - Vercel: https://kanban-board-web-assignment-3.vercel.app/
 
 ## AI tools used
 
-- Claude (Anthropic): used to help write and debug features and to check the production
-  build. Each member reviewed and can explain the code they present.
+- Claude (Anthropic): used to help write and debug the API, Server Actions, validation and
+  UI integration, to write tests against the ownership rules, and to draft the ERD,
+  Postman collection and README. Each member reviewed and can explain the code they present.
