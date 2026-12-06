@@ -100,6 +100,7 @@ Seeded by `bun run db:seed`:
 | ADMIN | `admin@test.com` | `Admin@123` |
 | USER | `user@test.com` | `User@123` |
 | USER | `demo@test.com` | `Demo@123` |
+| MODERATOR | `moderator@test.com` | `Moderator@123` |
 
 Passwords are stored as bcrypt hashes (`$2b$12$...`) in `Account.password`, never in
 `User` and never returned by the API. New registrations always get the `USER` role;
@@ -261,6 +262,16 @@ props for Footer/NewBoardForm, task comments, and the About page.
 | Azlan Ali Khan (24I-2110) | Prisma schema and shared client, MongoDB seed, Better Auth with bcrypt, register/login/logout forms, session navbar, `proxy.ts`, `/dashboard`, `/admin` (read view), `/403`, `/team`, `.env.example`, backend contract, Vercel setup |
 | Talha Malik (24I-2066) | Shared validation (`lib/board-validation.ts`), ownership rules (`lib/access.ts`), JSON error helpers and safe selects; boards Route Handlers (`/api/boards`, `/api/boards/[id]`) with search/filter/pagination; Server Actions for boards and tasks; `/boards`, `/boards/new` and `/boards/[id]` reading the database; Kanban board saving through Server Actions with optimistic updates; admin moderation (delete any board, change roles, `/api/admin/users` returning 403 to non-admins) |
 | Mudassir Mumtaz (24I-2021) | Tasks Route Handlers (`/api/boards/[id]/tasks`, `/api/tasks/[id]`) with filters and pagination; favourites saved to the database (Server Action + `/api/boards/[id]/favorite`); task page and comments from the database (comment Server Actions with author/owner/admin rules); home page from the database; `loading.tsx` / `error.tsx` for the board routes; removal of the mock data; ERD, Postman collection and README |
+
+## Bonus features
+
+| Bonus | Where |
+|---|---|
+| OAuth login (GitHub; Google when its keys are set) | Better Auth `socialProviders` in `lib/auth.ts`, buttons on `/login` |
+| Third role: `MODERATOR` | `/moderator` page to review board reports; admins can assign the role on `/admin` |
+| Image upload | Board cover upload to Cloudinary (`POST /api/uploads/board-cover`, owner only) |
+| AI feature (Vercel AI SDK) | "AI task assist" in the task form (`POST /api/ai/task-description`, logged in, rate-limited) |
+| Vercel deployment with a hosted database | https://kanban-board-web-assignment-3.vercel.app/ (MongoDB Atlas) |
 
 ## Links
 
